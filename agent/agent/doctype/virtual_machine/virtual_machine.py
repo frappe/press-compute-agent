@@ -603,9 +603,10 @@ def _new_vm_from_image(
 	number_of_vcpus,
 	cloud_init,
 	mac_address,
-	ip_address,
+	public_ip_address,
 	agent=None,
 	private_network=None,
+	private_ip_address=None,
 ):
 	# import random
 	# if agent == None:
@@ -638,7 +639,11 @@ def _new_vm_from_image(
 	vm.insert()
 
 	vm.load_from_db()
-	vm.apply_image_config(cloud_init, ip_address)
+	vm.apply_image_config(cloud_init, public_ip_address)
+
+	private_network_doc = frappe.get_doc("Private Network", private_network)
+	private_network_doc.append("virtual_machines", {"virtual_machine":	name, "ip_address": private_ip_address})
+	private_network_doc.save()
 
 	# vm.load_from_db()
 	vm.state = "Running"
@@ -669,6 +674,7 @@ def new_vm_from_image(
         agent=agent,
         private_network=private_network
     )
+
 class RebootLockedException(Exception):
 	def __init__(self):
 		pass
