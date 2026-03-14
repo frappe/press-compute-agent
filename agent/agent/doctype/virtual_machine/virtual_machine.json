@@ -15,6 +15,7 @@
   "uuid",
   "virtual_machine_image",
   "public_ip_address",
+  "os_booted",
   "section_break_frdk",
   "disks",
   "network_interfaces",
@@ -123,12 +124,19 @@
    "is_virtual": 1,
    "label": "State",
    "options": "Undefined\nStopped\nRunning\nPaused\nSaved"
+  },
+  {
+   "default": "0",
+   "fieldname": "os_booted",
+   "fieldtype": "Check",
+   "is_virtual": 1,
+   "label": "OS Booted?"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-03-10 17:10:44.627503",
+ "modified": "2026-03-14 15:47:45.887845",
  "modified_by": "Administrator",
  "module": "Agent",
  "name": "Virtual Machine",

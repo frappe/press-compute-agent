@@ -2,19 +2,19 @@
  {
   "docstatus": 0,
   "doctype": "Virtual Machine Type",
-  "memory": 4.0,
+  "memory": 4,
   "modified": "2026-01-12 20:35:54.993723",
   "name": "CPX22",
   "number_of_vcpus": 2,
-  "root_disk_size": 80.0
+  "root_disk_size": 80
  },
  {
   "docstatus": 0,
   "doctype": "Virtual Machine Type",
-  "memory": 8.0,
+  "memory": 8,
   "modified": "2026-01-12 20:36:20.398356",
   "name": "CPX32",
   "number_of_vcpus": 4,
-  "root_disk_size": 160.0
+  "root_disk_size": 160
  }
 ]

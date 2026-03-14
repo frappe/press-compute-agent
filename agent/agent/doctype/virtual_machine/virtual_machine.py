@@ -616,6 +616,15 @@ class VirtualMachine(Document):
 			return "Undefined"
 
 	@property
+	def os_booted(self):
+		try:
+			dom = libvirt_connection().lookupByName(self.name)
+			dom.interfaceAddresses(libvirt.VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_AGENT, 0)
+			return True
+		except Exception:
+			return False
+
+	@property
 	def public_mac_address(self):
 		if not self.public_ip_address:
 			return None
