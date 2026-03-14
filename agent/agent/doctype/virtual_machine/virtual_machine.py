@@ -16,7 +16,6 @@ import frappe
 import libvirt
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils.caching import redis_cache
 from frappe.utils.synchronization import filelock
 
 from agent.agent.doctype.virtual_machine_image.virtual_machine_image import get_vmi_download_token
@@ -659,62 +658,6 @@ def generate_disk_xml(disk: str, dev: str):
 
 def get_new_config():
 	return minidom.parseString(XML_CONFIG)
-
-
-# TODO: better, consistent naming
-@frappe.whitelist(methods=["POST"], allow_guest=True)
-def update_details(vm_details=None):  # noqa: C901
-	if vm_details is None:
-		vm_details = []
-	disks_map = get_all_disks()
-
-	all_vms = set(frappe.get_all("Virtual Machine", {"state": ("!=", "Undefined")}, pluck="name"))
-	defined_vms = {i["name"] for i in vm_details}
-
-	for undefined_vm in all_vms.difference(defined_vms):
-		frappe.db.set_value("Virtual Machine", undefined_vm, "state", "Undefined")
-
-	for vm_detail in vm_details:
-		if frappe.db.exists("Virtual Machine", vm_detail["name"]):
-			vm_doc = frappe.get_doc("Virtual Machine", vm_detail["name"])
-		else:
-			continue
-
-		new_vm_memory = int(vm_detail["memory"]) / (1024 * 1024)
-		if vm_doc.memory != new_vm_memory:
-			vm_doc.db_set("memory", new_vm_memory)
-		if vm_doc.number_of_vcpus != vm_detail["vcpus"]:
-			vm_doc.db_set("number_of_vcpus", vm_detail["vcpus"])
-
-		new_domain_state = DOMAIN_STATE_MAP[vm_detail["state"]]
-		if vm_doc.state != new_domain_state:
-			vm_doc.db_set("state", new_domain_state)
-
-		true_vm_disks = []
-		for vm_detail_disk in vm_detail["disks"]:
-			try:
-				name = disks_map[vm_detail_disk["file_path"]]
-				true_vm_disks.append({"disk": name, "device": vm_detail_disk["device"]})
-			except Exception:
-				continue
-
-		vm_disks = [{"disk": i.name, "device": i.device} for i in vm_doc.disks]
-
-		if sorted([(i["disk"], i["device"]) for i in vm_disks]) != sorted(
-			[(i["disk"], i["device"]) for i in true_vm_disks]
-		):
-			vm_doc.polled = True
-			vm_doc.disks = []
-			for true_vm_disk in true_vm_disks:
-				vm_doc.append("disks", true_vm_disk)
-			vm_doc.save(ignore_permissions=True)
-
-
-@redis_cache(ttl=10)
-def get_all_disks():
-	disk_doc = frappe.qb.DocType("Disk")
-	query = frappe.qb.from_(disk_doc).select("name", "file_path")
-	return {i.file_path: i.name for i in query.run(as_dict=True)}
 
 
 def parse_machine_details(xml_string: str):
