@@ -25,8 +25,10 @@ class VirtualMachineImage(Document):
 		file_path: DF.Data | None
 		is_from_vm: DF.Check
 		sha256sum: DF.Data | None
+		osinfo: DF.Data | None
 		size: DF.Data | None
 		status: DF.Literal["Draft", "Pending", "Ongoing", "Available"]
+		storage_medium: DF.Literal["File", "CEPH"]
 		virtual_machine: DF.Link | None
 	# end: auto-generated types
 
@@ -40,7 +42,11 @@ class VirtualMachineImage(Document):
 
 	@frappe.whitelist()
 	def take_image(self):
-		frappe.enqueue_doc("Virtual Machine Image", self.name, "_take_image")
+		if self.storage_medium == "File":
+			frappe.enqueue_doc("Virtual Machine Image", self.name, "_take_image")
+		else:
+			print("not implemented")
+			return
 
 	def _take_image(self):
 		image_path = Path(CONFIG_PATH, "images", f"{uuid4()}.qcow2")
@@ -86,6 +92,7 @@ def download_vmi(token: str):
 		return "No such virtual machine image"
 
 	file_path = frappe.db.get_value("Virtual Machine Image", name, "file_path")
+	medium = frappe.db.get_value("Virtual Machine Image", name, "storage_medium")
 	if not file_path:
 		frappe.response.http_status_code = 404
 		return "No filepath for the virtual machine image"

@@ -11,6 +11,8 @@
   "virtual_machine",
   "status",
   "sha256sum",
+  "storage_medium",
+  "osinfo",
   "column_break_ltbd",
   "is_from_vm",
   "size"
@@ -64,6 +66,19 @@
    "fieldname": "sha256sum",
    "fieldtype": "Data",
    "label": "SHA256Sum"
+  },
+  {
+   "default": "File",
+   "fieldname": "storage_medium",
+   "fieldtype": "Select",
+   "label": "Storage Medium",
+   "options": "File\nCEPH"
+  },
+  {
+   "default": "unknown",
+   "fieldname": "osinfo",
+   "fieldtype": "Data",
+   "label": "OSInfo"
   }
  ],
  "grid_page_length": 50,
