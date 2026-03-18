@@ -79,6 +79,11 @@
    "fieldname": "osinfo",
    "fieldtype": "Data",
    "label": "OSInfo"
+  },
+  {
+   "fieldname": "sha256sum",
+   "fieldtype": "Data",
+   "label": "SHA256Sum"
   }
  ],
  "grid_page_length": 50,
