@@ -135,10 +135,18 @@ class VirtualMachine(Document):
 
 	def after_delete(self):
 		# delete the root volume
+		chain = []
 		for disk in self.disks:
 			if disk.device == "vda":
-				frappe.get_doc("Disk", disk.disk).delete()
+				disk = frappe.get_doc("Disk", disk.disk)
+				while True:
+					chain.append(disk)
+					if not disk.is_snapshot:
+						break
+					disk = frappe.get_doc("Disk", disk.backing_file)
 				break
+		for member in chain:
+			member.delete()
 
 	def validate_root_device_exists(self):
 		for disk in self.disks:
@@ -196,11 +204,18 @@ class VirtualMachine(Document):
 			except Exception:
 				# if it does not exist no extra effort needed
 				return
-		if self.domain:
-			if self.domain.isActive():
-				self.domain.destroy()
-
-			self.domain.undefine()
+		if self.domain.isActive():
+			self.domain.destroy()
+		# keeps libvirt happy
+		snaps = self.domain.snapshotListNames()
+		for snap_name in snaps:
+			snap = self.domain.snapshotLookupByName(snap_name)
+			try:
+				snap.delete(flags=0)
+			except Exception:
+				frappe.throw("Unable to delete snapshot: " + snap_name)
+		self.domain.undefine()
+		os.remove(self.seed_path)
 		self.domain = None
 
 	@frappe.whitelist()
