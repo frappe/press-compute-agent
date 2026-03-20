@@ -1,6 +1,7 @@
 # Copyright (c) 2025, ayush@frappe.io and contributors
 # For license information, please see license.txt
 
+import datetime
 import os
 import shutil
 import subprocess
@@ -478,7 +479,24 @@ class VirtualMachine(Document):
 	def take_snapshot(self, device):
 		from xml.dom.minidom import Document
 
-		snapshot_uuid = str(uuid4())
+		initial_disk_name = ""
+		backing_disk_name = ""
+
+		for disk in self.disks:
+			if disk.device == device:
+				backing_disk_name = disk.disk
+				break
+
+		disk = frappe.get_doc("Disk", backing_disk_name)
+		while True:
+			if not disk.is_snapshot:
+				initial_disk_name = disk.name
+				break
+			disk = frappe.get_doc("Disk", disk.backing_file)
+		if initial_disk_name == "":
+			frappe.throw("Unable to find specified backing disk")
+
+		snapshot_uuid = initial_disk_name + "@" + datetime.datetime.today().isoformat()
 
 		doc = Document()
 
@@ -510,12 +528,6 @@ class VirtualMachine(Document):
 		flags = libvirt.VIR_DOMAIN_SNAPSHOT_CREATE_DISK_ONLY | libvirt.VIR_DOMAIN_SNAPSHOT_CREATE_ATOMIC
 
 		self.domain.snapshotCreateXML(snapshot_xml, flags)
-
-		backing_disk_name = ""
-		for disk in self.disks:
-			if disk.device == device:
-				backing_disk_name = disk.disk
-				break
 
 		snapshot_disk = frappe.new_doc("Disk")
 		snapshot_disk.is_snapshot = True
