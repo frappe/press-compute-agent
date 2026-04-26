@@ -9,7 +9,8 @@
   "sha256sum",
   "status",
   "disk",
-  "progress"
+  "progress",
+  "uploaded_to_s3"
  ],
  "fields": [
   {
@@ -39,12 +40,18 @@
    "fieldtype": "Link",
    "label": "Disk",
    "options": "Disk"
+  },
+  {
+   "default": "0",
+   "fieldname": "uploaded_to_s3",
+   "fieldtype": "Check",
+   "label": "Uploaded to S3"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-04-22 03:11:29.155052",
+ "modified": "2026-04-26 21:39:50.672452",
  "modified_by": "Administrator",
  "module": "Agent",
  "name": "Snapshot",

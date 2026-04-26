@@ -33,10 +33,13 @@ class Disk(Document):
 
 		backing_file: DF.Link | None
 		file_path: DF.Data | None
+		from_snapshot: DF.Check
 		from_virtual_machine_image: DF.Check
 		is_primary_disk: DF.Check
 		is_snapshot: DF.Check
 		size: DF.Float
+		snapshot: DF.Link | None
+		status: DF.Literal["Unavailable", "Available"]
 		storage_medium: DF.Literal["File", "Ceph"]
 		uuid: DF.Data | None
 		virtual_machine_image: DF.Link | None
@@ -52,9 +55,14 @@ class Disk(Document):
 		self.file_path = file_path
 		if self.is_snapshot:
 			return
-		if self.is_primary_disk or self.from_virtual_machine_image:
+		if self.is_primary_disk or self.from_virtual_machine_image or self.from_snapshot:
 			self.create_system_image()
-			self.set_disk_size()
+
+			"""
+			If the disk is being created from a snapshot, the actual disk creation will be handled in create_system_image_from_snapshot, so we don't want to call set_disk_size here as it may try to resize a disk that doesn't exist yet.
+			"""
+			if not self.from_snapshot:
+				self.set_disk_size()
 		else:
 			self.create_disk()
 
@@ -74,6 +82,12 @@ class Disk(Document):
 				return os.path.join(DISKS_ROOT, self.uuid + ".qcow2")
 
 	def create_system_image(self):
+		if self.virtual_machine_image:
+			self.create_system_image_from_vmi()
+		elif self.snapshot:
+			self.create_volume_from_snapshot()
+
+	def create_system_image_from_vmi(self):
 		base_image_path = frappe.db.get_value(
 			"Virtual Machine Image", self.virtual_machine_image, "file_path"
 		)
@@ -89,6 +103,25 @@ class Disk(Document):
 			frappe.throw(
 				_("Failed to create disk: Virtual Machine Image and Disk Mediums dont match").format()
 			)
+
+	def create_volume_from_snapshot(self):
+		status = frappe.db.get_value("Snapshot", self.snapshot, "status")
+		if status != "Available":
+			frappe.throw(_("Failed to create disk: Snapshot is not available").format())
+
+		self.status = "Unavailable"
+		frappe.enqueue_doc(self.doctype, self.name, "_create_volume_from_snapshot", enqueue_after_commit=True)
+
+	def _create_volume_from_snapshot(self):
+		snapshot_doc: Snapshot = frappe.get_doc("Snapshot", self.snapshot)
+		file_path = snapshot_doc.get_image_file(self.file_path)
+		shutil.copy(file_path, self.file_path)
+		self.file_path = file_path
+
+		self.set_disk_size()
+
+		self.status = "Available"
+		self.save()
 
 	def on_change(self):
 		if self.is_snapshot:

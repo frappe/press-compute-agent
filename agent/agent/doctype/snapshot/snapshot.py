@@ -6,11 +6,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+import boto3
 import frappe
 from frappe.model.document import Document
 
 from agent.agent.backup_lib.backup import VMBackup
 from agent.configuration.paths import CONFIG_PATH
+from agent.utils import get_aws_credentials
 
 if TYPE_CHECKING:
 	from libvirt import virDomain
@@ -91,6 +93,15 @@ class BaseSnapshot(Document):
 		self.progress = 100
 		self.save()
 
+		"""
+			If it's a snapshot, we need to upload it to S3 after taking the image, but for a virtual machine image, we don't want to do that at all because it's only used for creating disks and attaching to VMs, not for backup purposes and because we want to keep the image locally for faster disk creation.
+		"""
+
+		if self.doctype == "Snapshot":
+			frappe.enqueue_doc(
+				self.doctype, self.name, "_upload_file_to_s3_and_delete_local", enqueue_after_commit=True
+			)
+
 	@frappe.whitelist()
 	def take_image(self):
 		frappe.enqueue_doc(self.doctype, self.name, "_take_image_file", enqueue_after_commit=True)
@@ -99,7 +110,14 @@ class BaseSnapshot(Document):
 		disk_doc: Disk = frappe.new_doc("Disk")
 		disk_doc.from_virtual_machine_image = True
 		disk_doc.size = size
-		disk_doc.virtual_machine_image = self.name
+		if self.doctype == "Virtual Machine Image":
+			disk_doc.virtual_machine_image = self.name
+			disk_doc.from_virtual_machine_image = True
+		elif self.doctype == "Snapshot":
+			disk_doc.snapshot = self.name
+			disk_doc.from_snapshot = True
+		else:
+			frappe.throw(_("Doctype not yet supported for creating disk from image").format())
 
 		disk_doc.save()
 
@@ -132,6 +150,44 @@ class BaseSnapshot(Document):
 		# no sha256sum, ceph doesnt work with that
 		self.save()
 
+	def _get_s3_client(self):
+		creds = get_aws_credentials()
+		self.bucket_name = creds.bucket_name
+		return boto3.client(
+			"s3",
+			region_name=creds.region_name,
+			aws_access_key_id=creds.aws_access_key_id,
+			aws_secret_access_key=creds.aws_secret_access_key,
+		)
+
+	def _upload_file_to_s3(self):
+		s3_client = self._get_s3_client()
+		self.status = "Unavailable"
+		s3_client.upload_file(self.file_path, self.bucket_name, Key=self.name)
+		self.save()
+
+	def _upload_file_to_s3_and_delete_local(self):
+		self._upload_file_to_s3()
+		os.remove(self.file_path)
+		self.file_path = None
+		self.uploaded_to_s3 = True
+
+		self.status = "Available"
+		self.save()
+
+	@frappe.whitelist(methods=["POST"])
+	def sync(self):
+		if self.uploaded_to_s3 and not self.file_path:
+			s3_client = self._get_s3_client()
+			try:
+				s3_client.head_object(Bucket=self.bucket_name, Key=self.name)
+			except s3_client.exceptions.ClientError as e:
+				if e.response["Error"]["Code"] == "404":
+					self.status = "Unavailable"
+					self.save()
+				else:
+					raise e
+
 
 class Snapshot(BaseSnapshot):
 	# begin: auto-generated types
@@ -147,6 +203,7 @@ class Snapshot(BaseSnapshot):
 		progress: DF.Percent
 		sha256sum: DF.Data | None
 		status: DF.Literal["Draft", "Available", "Pending", "Unavailable"]
+		uploaded_to_s3: DF.Check
 	# end: auto-generated types
 
 	def __init__(self, *args, **kwargs):
@@ -169,6 +226,20 @@ class Snapshot(BaseSnapshot):
 	@property
 	def source_image_path(self):
 		return frappe.db.get_value("Disk", self.disk, "file_path")
+
+	def get_image_file(self):
+		s3_client = self._get_s3_client()
+		if self.file_path and not self.uploaded_to_s3:
+			if os.path.exists(self.file_path):
+				return self.file_path
+			local_path = self.file_path
+		if not local_path:
+			local_path = Path(CONFIG_PATH, self.image_path, f"{uuid4()}.qcow2")
+
+		s3_client.download_file(self.bucket_name, self.name, str(local_path.absolute()))
+		self.file_path = str(local_path.absolute())
+		self.save()
+		return str(local_path.absolute())
 
 
 def get_sha256sum_of_file(file_path: str):
